@@ -1,6 +1,6 @@
 {
   "rewrites": [
-    { "source": "/predict", "destination": "https://REPLACE-WITH-YOUR-SERVICE.onrender.com/predict" },
-    { "source": "/api/:path*", "destination": "https://REPLACE-WITH-YOUR-SERVICE.onrender.com/api/:path*" }
+    { "source": "/predict", "destination": "https://pixelproof-38d2.onrender.com/predict" },
+    { "source": "/api/:path*", "destination": "https://pixelproof-38d2.onrender.com/api/:path*" }
   ]
 }
