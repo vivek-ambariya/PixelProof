@@ -17,11 +17,13 @@ written to disk.
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 import io
+import os
 import sys
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -30,6 +32,7 @@ from PIL import Image, UnidentifiedImageError
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import db  # noqa: E402
 from inference import Predictor  # noqa: E402
 
 DIST = ROOT / "src" / "frontend" / "dist"
@@ -40,17 +43,30 @@ DIST = ROOT / "src" / "frontend" / "dist"
 MAX_UPLOAD_MB = 12
 MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1_000_000
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    db.init_pool()
+    try:
+        yield
+    finally:
+        db.close_pool()
+
+
 app = FastAPI(
     title="PixelProof",
     description="Estimates the likelihood that an image was AI-generated, and "
                 "shows where in the frame the estimate comes from.",
     version="0.3.0",
+    lifespan=lifespan,
 )
 
-# The Vite dev server runs on another origin; harmless for a local-only tool.
+# Allow local Vite dev server plus any comma-separated CORS_ORIGINS (e.g. Vercel).
+_extra_origins = [
+    o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173", *_extra_origins],
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -88,6 +104,7 @@ def health() -> JSONResponse:
         "status": "ok" if model_ok else "degraded",
         "model_loaded": model_ok,
         "model": info,
+        "database": db.db_status(),
         "frontend_built": DIST.is_dir(),
     })
 
@@ -126,7 +143,19 @@ async def predict(file: UploadFile = File(...)) -> JSONResponse:
                             detail=f"inference failed: {type(e).__name__}: {e}")
 
     result["filename"] = file.filename or "upload"
+    pred_id = db.log_prediction(result)
+    if pred_id is not None:
+        result["prediction_id"] = pred_id
     return JSONResponse(result)
+
+
+@app.get("/api/history")
+def history(
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+) -> JSONResponse:
+    """Return recent prediction records from Neon Postgres."""
+    return JSONResponse({"items": db.list_predictions(limit=limit, offset=offset)})
 
 
 @app.get("/api/model")

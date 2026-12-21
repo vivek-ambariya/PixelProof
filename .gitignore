@@ -32,6 +32,9 @@ node_modules/
 *.log
 preds.csv
 runs/
+.env
+.env.*
+.neon
 
 # --- Source archives dropped in the project root (100s of MB) ---
 *.zip
