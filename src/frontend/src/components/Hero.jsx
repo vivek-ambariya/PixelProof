@@ -48,7 +48,9 @@ function ErrorPanel({ error, onRetry, onReset }) {
         {rejected ? 'That file could not be read as an image.' : 'The model endpoint did not respond.'}
       </div>
       <p className={s.errorBody}>
-        {error.message}
+        {!rejected && (!error.status || error.status === 502 || error.status === 503)
+          ? 'The backend currently runs on 512 MB RAM (free tier) and needs 2 GB minimum (paid tier) to load and run the model.'
+          : error.message}
         {' '}Nothing was scored and nothing was stored. The image stayed in your browser.
       </p>
       <div className={s.errorActions}>
